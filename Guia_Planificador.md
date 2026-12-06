@@ -1,0 +1,65 @@
+# Planificador de minutas ICBF
+
+Una página web para **armar planes de alimentación en un calendario**, ver las metas del grupo mientras se llenan, **editar recetas, gramos, alimentos, precios y metas**, y exportar los formatos ICBF. Ya no hace falta editar el Excel maestro.
+
+- **Dirección del equipo:** https://loky98.github.io/planificador-minutas-icbf/ (GitHub Pages).
+- No necesita instalar nada ni iniciar sesión. Funciona en Chrome o Edge actualizados.
+- Para probar cambios del código antes de subirlos: doble clic en `iniciar.bat` (abre una copia en `http://localhost:8765`).
+
+## Dónde queda cada cosa
+| Qué | Dónde vive |
+|---|---|
+| **Base publicada**: alimentos (TCAC), recetas con ingredientes y gramos por grupo, grupos, metas, ciclos de referencia | `docs/data/base.json` en el repositorio. Todo el equipo la ve igual |
+| **Mis cambios** a la base (recetas, gramos, precios… editados en la página) | Solo en el navegador de quien los hizo, hasta que se **publiquen** |
+| **Planes** | Solo en el navegador donde se crearon. Se comparten descargándolos como archivo |
+
+> Los datos del navegador se pierden si se borran los «datos de sitios» o se usa una ventana de incógnito. **Descargue un respaldo** con frecuencia (pestaña *Compartir y respaldos*).
+
+## Pestañas
+- **Planes**: lista de planes, crear, abrir, duplicar, descargar, eliminar (va a la papelera).
+- **Recetas**: buscar por nombre, código o ingrediente; editar nombre, componente, tipo y procedimiento; agregar, quitar u ordenar ingredientes; **gramos (peso bruto) por grupo**; ver el aporte y el costo por porción. Crear, duplicar y eliminar recetas. Los filtros «Sin gramos para…» muestran las recetas que faltan para un grupo.
+- **Alimentos y precios**: composición por 100 g, % comestible, **unidad de compra y precio** (se editan en la misma tabla). Nuevo, editar, eliminar (solo si ninguna receta lo usa). *Descargar lista (CSV)* abre en Excel; *Importar precios (CSV)* acepta columnas `codigo;precio;unidad` (con o sin encabezado).
+- **Grupos y metas**: grupos con gramos propios (crear uno nuevo copia los gramos de otro × un factor y, si quiere, su ciclo de referencia) y las metas diarias de los 42 grupos de edad ICBF (minuta patrón, RIEN, UL).
+- **Compartir y respaldos**: mis cambios (ver, deshacer uno por uno, descargar, importar, descartar), **publicar la base**, descargar/importar planes, papelera, respaldo completo y descarga del maestro en Excel.
+
+Los elementos cambiados se marcan **nuevo**, **editado** o **eliminado** hasta publicarlos.
+
+## Grupos de edad
+La lista trae los **42 grupos de Recomendaciones** (6 meses a mayores de 60 años, gestantes, lactantes, DIMF, CRN, con y sin bienestarina).
+- **Grupos con gramos propios** (hoy 6–8 y 9–11 meses): usan su columna de gramos de cada receta.
+- **Los demás**: se parte de los gramos de un grupo que sí los tiene × un factor. El sugerido es la relación de calorías de la minuta patrón (1 a 3 años = 1.101 / 770 kcal de 9–11 meses = 1,43). Las metas son siempre las del grupo elegido.
+- Para ajustar gramos receta por receta de un grupo nuevo: en el plan, **Guardar en la base** (crea el grupo con su propia columna, gramos base × factor redondeados a 0,1 g, y deja el plan como su ciclo de referencia), o créelo en *Grupos y metas*. Después ajuste los gramos en *Recetas*.
+- El escalado es solo un punto de partida: desde 1 año cambian componentes y texturas.
+
+## Armar un plan
+1. **+ Nuevo plan**: nombre, grupo de edad (a la derecha, sus metas), duración (máximo 42 días), tiempos de comida y punto de partida: *ciclo de referencia* de un grupo, *un plan guardado* o *en blanco*. Si el plan es más largo que el origen, el ciclo se repite.
+2. **Calendario**: una semana a la vez; filas = tiempo de comida y componente, columnas = días.
+   - **+** en una casilla: buscar y elegir receta (filtrada por el componente, con el efecto en las calorías del día).
+   - **Clic en un plato**: ingredientes, gramos y procedimiento; cambiar, quitar, nota o **repetir en otros días**.
+   - **Arrastrar** mueve; con **Ctrl** copia. **Copiar/Pegar** día o semana. **↶ ↷** (Ctrl+Z / Ctrl+Y). Todo se guarda solo.
+3. **Panel derecho**: % de cubrimiento del día y del promedio del ciclo frente a la minuta patrón. Verde: calorías y macros 90–110 %, micros desde 90 % sin superar el UL. Ámbar: cerca. Rojo: fuera o sobre el UL. Las alertas llevan al día.
+4. **Exportar formatos ICBF**: descarga un `.zip` con el Ciclo de menús (F2.G36.PP), la Formulación de minutas (una hoja por día, con fórmulas, F4.G6.PP) y la Guía de preparaciones (F5.G36.PP). Se generan en el navegador con el mismo programa en Python de antes (Pyodide). La primera vez descarga unos 15 MB y tarda 20–40 s.
+5. **Guardar en la base** (opcional): deja el plan como ciclo de referencia del grupo (o crea el grupo, si era escalado).
+
+## Publicar cambios para el equipo
+1. Recargue la página y revise *Compartir y respaldos → Mis cambios*.
+2. **Descargar base.json**.
+3. En GitHub, carpeta `docs/data` → **Add file → Upload files**, suba el archivo con el nombre exacto `base.json` y pulse **Commit changes** (necesita permiso de escritura en el repositorio).
+4. En 1–2 minutos queda publicado. Cada persona lo recibe al recargar; sus cambios ya incluidos desaparecen solos de «Mis cambios».
+
+Para pasar cambios a una compañera **sin publicarlos**: *Descargar mis cambios* → ella usa *Importar archivo…*. Igual con los planes (botón *Descargar* en la lista o *Descargar todos los planes*).
+
+## Límites de GitHub Pages en este flujo
+- **No hay servidor ni base de datos compartida.** Cada navegador guarda sus propios planes y cambios; no se sincronizan solos. Compartir = descargar/importar archivos o publicar `base.json`.
+- **Publicar requiere subir el archivo a GitHub** (cuenta con permiso de escritura). No se puede publicar desde la página misma sin guardar una clave en el navegador, cosa que no se hace por seguridad.
+- **Si dos personas publican**, la última reemplaza a la anterior. La página avisa si hay una base más nueva antes de descargar; publique siempre desde una página recién recargada.
+- **El sitio es público**: cualquiera con el enlace ve la página, la base de recetas y las plantillas (sin la firma escaneada). Los planes y cambios no publicados nunca salen del navegador. Con una cuenta gratuita de GitHub, Pages solo funciona con repositorios públicos.
+- **No se puede recalcular con Excel** en el navegador: los archivos llevan fórmulas y Excel las calcula al abrirlos. Los logos de las plantillas no aparecen en los archivos generados (igual que con los scripts anteriores).
+- **Exportar necesita internet** (descarga Python desde cdn.jsdelivr.net) y un navegador de escritorio con memoria suficiente.
+- Los datos de `http://localhost:8765` (`iniciar.bat`) y los del sitio publicado son independientes.
+
+## Para quien mantiene el repositorio
+- `docs/` es el sitio: `index.html`, `estilos.css`, `js/` (app.js = planificador, catalogos.js = pestañas, almacen.js = datos en el navegador, exportador*.js = generador con Pyodide), `py/` (copia de los scripts), `plantillas/` (sin firma), `data/base.json`.
+- Si cambia `scripts/maestro.py`, `scripts/generar_formatos.py` o las plantillas: `.venv\Scripts\python scripts\preparar_web.py` actualiza `docs/py` y `docs/plantillas` (quita la firma).
+- `scripts\preparar_web.py --desde-maestro` rehace `base.json` desde un Excel maestro (**reemplaza la base publicada**).
+- Los planes de la versión local anterior (`Planes\*.json`) se cargan con *Compartir y respaldos → Importar archivo…*.

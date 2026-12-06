@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planificador de minutas ICBF</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+<!-- ============================================================ INICIO -->
+<section id="vista-inicio" class="vista">
+  <header class="barra">
+    <h1>Planificador de minutas ICBF</h1>
+    <nav class="pestanas" id="pestanas">
+      <a href="#planes" data-pest="planes">Planes</a>
+      <a href="#recetas" data-pest="recetas">Recetas</a>
+      <a href="#alimentos" data-pest="alimentos">Alimentos y precios</a>
+      <a href="#grupos" data-pest="grupos">Grupos y metas</a>
+      <a href="#compartir" data-pest="compartir">Compartir y respaldos</a>
+    </nav>
+    <span class="espacio"></span>
+    <button class="primario" id="btn-nuevo">+ Nuevo plan</button>
+  </header>
+  <div class="info-base sutil" id="info-maestro"></div>
+  <main class="inicio" id="pan-planes" data-pan="planes">
+    <h2>Planes guardados</h2>
+    <p class="sutil">Los planes se guardan en este navegador. Para pasarlos a otro equipo use «Descargar» o la pestaña Compartir y respaldos.</p>
+    <div id="lista-planes"></div>
+  </main>
+  <main class="inicio oculto" id="pan-recetas" data-pan="recetas"></main>
+  <main class="inicio oculto" id="pan-alimentos" data-pan="alimentos"></main>
+  <main class="inicio oculto" id="pan-grupos" data-pan="grupos"></main>
+  <main class="inicio oculto" id="pan-compartir" data-pan="compartir"></main>
+</section>
+
+<!-- ============================================================ EDITOR -->
+<section id="vista-editor" class="vista oculto">
+  <header class="barra">
+    <button class="enlace" id="btn-volver" title="Volver a la lista de planes">← Planes</button>
+    <input id="plan-nombre" class="titulo-plan" maxlength="150" title="Nombre del plan">
+    <button class="enlace" id="btn-grupo" title="Cambiar el grupo de edad"></button>
+    <label class="campo-barra">Días <input id="plan-dias" type="number" min="1" max="42"></label>
+    <span class="espacio"></span>
+    <button id="btn-deshacer" title="Deshacer (Ctrl+Z)">↶</button>
+    <button id="btn-rehacer" title="Rehacer (Ctrl+Y)">↷</button>
+    <span id="estado-guardado" class="sutil"></span>
+    <button id="btn-datos">Datos del plan</button>
+    <button id="btn-maestro" title="Dejar este plan como ciclo de referencia del grupo en la base (o crear el grupo con gramos propios)">Guardar en la base</button>
+    <button class="primario" id="btn-exportar">Exportar formatos ICBF</button>
+  </header>
+  <nav class="semanas" id="semanas"></nav>
+  <div class="editor">
+    <div class="rejilla-cont" id="rejilla"></div>
+    <aside class="panel" id="panel"></aside>
+  </div>
+</section>
+
+<!-- ============================================================ DIÁLOGOS -->
+<dialog id="dlg-nuevo" class="dlg-ancho">
+  <form method="dialog" id="form-nuevo">
+    <h2>Nuevo plan de alimentación</h2>
+    <div class="dos-col">
+      <div>
+        <label class="campo">Nombre del plan
+          <input name="nombre" required maxlength="150" placeholder="Ej.: CDI Los Pinos – 9 a 11 meses – enero 2027">
+        </label>
+        <div id="nuevo-grupo-cont"></div>
+        <div class="campo">Duración
+          <div class="fila-campos">
+            <input name="duracion" type="number" min="1" max="42" value="4" style="width:6em">
+            <select name="unidad"><option value="semanas">semanas</option><option value="dias">días</option></select>
+            <span class="sutil" id="nuevo-total-dias"></span>
+          </div>
+        </div>
+        <fieldset class="campo">
+          <legend>Punto de partida</legend>
+          <label class="opcion"><input type="radio" name="origen" value="maestro" checked> Ciclo de referencia del grupo
+            <select name="origen_grupo" id="nuevo-origen-grupo"></select></label>
+          <label class="opcion"><input type="radio" name="origen" value="plan"> Un plan guardado
+            <select name="origen_plan" id="nuevo-origen-plan"></select></label>
+          <label class="opcion"><input type="radio" name="origen" value="vacio"> En blanco (solo la estructura de tiempos y componentes)</label>
+          <p class="sutil" id="nuevo-nota-origen"></p>
+        </fieldset>
+        <fieldset class="campo">
+          <legend>Tiempos de comida</legend>
+          <div id="nuevo-tiempos" class="checks"></div>
+        </fieldset>
+        <details class="campo">
+          <summary>Datos de contexto (opcional)</summary>
+          <label class="campo">Programa / modalidad <input name="programa"></label>
+          <label class="campo">Unidad de servicio <input name="unidad_servicio"></label>
+          <label class="campo">Grupo étnico <input name="grupo_etnico"></label>
+          <label class="campo">Nutricionista <input name="nutricionista"></label>
+        </details>
+      </div>
+      <div>
+        <h3>Metas diarias del grupo</h3>
+        <div id="nuevo-metas"></div>
+      </div>
+    </div>
+    <div class="acciones">
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button class="primario" value="crear">Crear plan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-selector" class="dlg-ancho">
+  <div class="selector-cab">
+    <h2 id="sel-titulo">Elegir receta</h2>
+    <div class="fila-campos">
+      <input id="sel-buscar" type="search" placeholder="Buscar receta…" autocomplete="off" style="flex:1">
+      <select id="sel-comp"></select>
+      <label class="opcion"><input type="checkbox" id="sel-todas"> mostrar recetas sin gramos para este grupo</label>
+    </div>
+    <p class="sutil" id="sel-contexto"></p>
+  </div>
+  <div id="sel-lista" class="sel-lista"></div>
+  <div class="selector-pie">
+    <label class="campo-linea">Texto libre (sin nutrientes):
+      <input id="sel-libre" list="lista-libres" placeholder="Ej.: Agua, En la crema…" style="flex:1">
+      <datalist id="lista-libres"></datalist>
+      <button id="sel-libre-ok">Agregar texto</button>
+    </label>
+    <button id="sel-cerrar">Cerrar</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-plato" class="dlg-medio">
+  <div id="plato-cont"></div>
+</dialog>
+
+<dialog id="dlg-datos" class="dlg-ancho">
+  <form method="dialog" id="form-datos">
+    <h2>Datos del plan</h2>
+    <div class="dos-col"><div>
+    <div id="datos-grupo-cont"></div>
+    <fieldset class="campo">
+      <legend>Tiempos de comida</legend>
+      <div id="datos-tiempos" class="checks"></div>
+      <p class="sutil">Quitar un tiempo no borra sus platos hasta que lo confirme.</p>
+    </fieldset>
+    <label class="campo">Programa / modalidad <input name="programa"></label>
+    <label class="campo">Unidad de servicio <input name="unidad_servicio"></label>
+    <label class="campo">Grupo étnico <input name="grupo_etnico"></label>
+    <label class="campo">Nutricionista <input name="nutricionista"></label>
+    </div><div><h3>Metas diarias del grupo</h3><div id="datos-metas"></div></div></div>
+    <div class="acciones">
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button class="primario" value="ok">Aplicar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-exportar" class="dlg-medio">
+  <div id="exp-cont"></div>
+</dialog>
+
+<dialog id="dlg-confirmar" class="dlg-medio">
+  <form method="dialog">
+    <h2 id="conf-titulo"></h2>
+    <div id="conf-texto"></div>
+    <div class="acciones">
+      <button value="no">Cancelar</button>
+      <button class="primario" value="si" id="conf-si">Aceptar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="aviso" class="aviso oculto"></div>
+
+<dialog id="dlg-cat" class="dlg-ancho">
+  <div id="cat-cont"></div>
+</dialog>
+
+<script src="js/almacen.js"></script>
+<script src="js/exportador.js"></script>
+<script src="js/app.js"></script>
+<script src="js/catalogos.js"></script>
+</body>
+</html>

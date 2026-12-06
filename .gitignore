@@ -1,0 +1,14 @@
+# Entorno y temporales
+.venv/
+__pycache__/
+*.pyc
+~$*
+.claude/
+
+# Archivos de trabajo locales: no se publican (pueden tener firmas, nombres o datos sin revisar)
+Documentacion inicial/
+Maestro_Plan_Alimentacion.xlsx
+Salida/
+respaldos/
+Planes/
+Evaluacion_App_Web.md
