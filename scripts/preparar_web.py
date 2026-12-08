@@ -134,6 +134,11 @@ def main():
     if a.desde_maestro:
         base = base_desde_maestro(a.maestro)
         out = DOCS / "data" / "base.json"
+        if out.exists():  # la minuta patrón no viene del maestro: se conserva
+            previa = json.loads(out.read_text(encoding="utf-8"))
+            if previa.get("minuta_patron"):
+                base["minuta_patron"] = previa["minuta_patron"]
+                print("Se conservó minuta_patron. Para recrear los grupos de la minuta: node scripts/aplicar_minuta_patron.js --escribir")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(base, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print("base:", out, "%d KB" % (out.stat().st_size // 1024), {k: len(base[k]) for k in ("grupos", "alimentos", "recetas", "recomendaciones", "ciclos")})

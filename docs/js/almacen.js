@@ -111,6 +111,7 @@ const Base = {
       grupos: mezclarLista(b.grupos, c.grupos, "codigo"),
       recomendaciones: mezclarLista(b.recomendaciones, c.recomendaciones, "etiqueta"),
       ciclos: mezclarObj(b.ciclos, c.ciclos),
+      minuta_patron: b.minuta_patron || {},
     };
     this.C = this.catalogo();
   },
@@ -156,7 +157,7 @@ const Base = {
     return {
       formato: 1, version: new Date().toISOString().slice(0, 19), origen: "Editado en el planificador",
       nutrientes: D.nutrientes, ul_nut: D.ul_nut, tiempos: D.tiempos, componentes: D.componentes,
-      grupos: D.grupos, alimentos: D.alimentos, recetas: D.recetas, recomendaciones: D.recomendaciones, ciclos: D.ciclos, libres: D.libres,
+      grupos: D.grupos, alimentos: D.alimentos, recetas: D.recetas, recomendaciones: D.recomendaciones, ciclos: D.ciclos, libres: D.libres, minuta_patron: D.minuta_patron,
     };
   },
 
@@ -211,6 +212,7 @@ const Base = {
       recomendaciones: D.recomendaciones.map((r) => ({ etiqueta: r.etiqueta, metas: { min: r.min, rien: r.rien, ul: r.ul }, grupo: (D.grupos.find((g) => g.etiqueta === r.etiqueta) || {}).codigo || null })),
       recetas,
       libres: D.libres,
+      minuta_patron: D.minuta_patron,
     };
   },
 
@@ -398,6 +400,175 @@ async function planALaBase(plan) {
   if (creado) planNuevo = await Planes.guardar({ ...plan, grupo, etiqueta, factor: 1, nombre_grupo: plan.nombre_grupo || etiqueta });
   return { grupo, grupo_creado: creado, filas_antes: antes, filas_ahora: items.length, plan: planNuevo };
 }
+
+// ------------------------------------------------------------------ minuta patrón ICBF (anexo A14.G36.PP)
+/*
+ * base.minuta_patron[etiqueta].porciones = {clave: peso neto por porción}. Con eso se calculan los gramos de una receta
+ * para cualquier grupo del anexo a partir de los gramos que ya tiene en un grupo de referencia (9-11 o 6-8 meses):
+ *   gramos destino = gramos referencia × neto(destino, clave) ÷ neto(referencia, clave)
+ * La clave sale del componente, el tipo y el ingrediente principal de la receta (o de receta.porcion, si se fijó a mano).
+ */
+const Minuta = {
+  CLAVES: {
+    formula: "Fórmula infantil", leche_desayuno: "Leche (desayuno)", leche_refrigerio: "Leche (refrigerio)", leche_cena: "Leche (cena)",
+    leche_nocturno: "Leche (refrigerio nocturno)", yogur_kumis: "Yogur o kumis", queso_refrigerio: "Queso (refrigerio)", queso_desayuno: "Queso (desayuno)",
+    huevo: "Huevo", carnes_magras: "Carnes magras (desayuno)", cereal_desayuno: "Cereal (desayuno)", galletas: "Galletas", pan: "Pan", ponque: "Ponqué",
+    fruta: "Fruta", verduras: "Verduras", cereal: "Cereal (almuerzo y cena)", tuberculos: "Tubérculos, raíces o plátanos", carne_roja: "Carne roja magra",
+    pollo_pescado: "Pollo o pescado", leguminosa: "Leguminosa", aceite: "Aceite (almuerzo y cena)", aceite_desayuno: "Aceite (desayuno)",
+  },
+  REFERENCIA: ["9-11", "6-8"],
+  GRASAS: new Set(["D004", "D015"]),
+  PLATOS: new Set(["verduras", "cereal", "tuberculos", "carne_roja", "pollo_pescado", "leguminosa"]), // su grasa sigue la proporción del aceite
+
+  txt: (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(),
+
+  de(etiqueta) { return (Base.D.minuta_patron || {})[etiqueta] || null; },
+
+  /** Ingrediente principal: el de más gramos en el grupo de referencia (sin contar grasas), o el primero. */
+  principal(r) {
+    const ref = this.grupoReferencia(r);
+    let mejor = null, max = -1;
+    for (const x of r.ing || []) {
+      if (this.GRASAS.has(x.codigo) && r.ing.length > 1) continue;
+      const v = ref ? (x.g || {})[ref] || 0 : 0;
+      if (v > max) { max = v; mejor = x; }
+    }
+    return mejor;
+  },
+
+  grupoReferencia(r) { return this.REFERENCIA.find((g) => (r.ing || []).some((x) => x.g && x.g[g])) || null; },
+
+  clave(r) {
+    if (r.porcion) return r.porcion;
+    const x = this.principal(r);
+    const nom = Minuta.txt(x ? (Base.D.alimentos[x.codigo] || {}).nombre : "");
+    const comp = Minuta.txt(r.componente), tipo = Minuta.txt(r.tipo);
+    if (comp.startsWith("lacteo")) {
+      if (/yogur|kumis/.test(nom)) return "yogur_kumis";
+      if (/queso|cuajada/.test(nom)) return "queso_refrigerio";
+      if (/leche de vaca|leche, entera|leche entera/.test(nom)) return "leche_refrigerio";
+      return "formula";
+    }
+    if (comp.startsWith("verdura")) return "verduras";
+    if (comp.startsWith("tuberculo")) return "tuberculos";
+    if (comp.startsWith("fruta")) return "fruta";
+    if (comp.startsWith("leguminosa")) return "leguminosa";
+    if (comp.startsWith("carne")) return /pollo|pescado|tilapia|mojarra|atun|sardina|trucha|bagre/.test(nom) || (x && x.codigo[0] === "E") ? "pollo_pescado" : "carne_roja";
+    if (comp.startsWith("proteina")) {
+      if (/huevo/.test(nom)) return "huevo";
+      if (/queso|cuajada/.test(nom)) return "queso_desayuno";
+      return "carnes_magras";
+    }
+    if (comp.startsWith("cereal") || comp.startsWith("grasa")) {
+      if (/galleta/.test(nom)) return "galletas";
+      if (/ponque/.test(nom)) return "ponque";
+      if (/pan |pan,|^pan|mogolla|hojaldre|croissant|tostada/.test(nom)) return "pan";
+      if (tipo.includes("desayuno")) return "cereal_desayuno";
+      return "cereal";
+    }
+    return null;
+  },
+
+  /**
+   * Gramos de la receta para el grupo cuya etiqueta es 'etiqueta'. Devuelve {ing: [gramos|null por ingrediente], clave, ref}
+   * o {error}. No cambia nada.
+   */
+  gramos(r, etiqueta) {
+    const dest = this.de(etiqueta);
+    if (!dest) return { error: "El grupo no está en la minuta patrón." };
+    const clave = this.clave(r);
+    if (!clave) return { error: "No se pudo saber a qué porción de la minuta patrón corresponde (elija la porción)." };
+    const nd = dest.porciones[clave];
+    if (nd == null) return { clave, error: `La minuta patrón de este grupo no incluye «${this.CLAVES[clave] || clave}».` };
+    const ref = this.grupoReferencia(r);
+    const redondo = (v) => Math.round(v * 10) / 10;
+    if (!ref) {
+      // receta sin gramos todavía: solo se puede si tiene un ingrediente (p. ej. Leche entera): peso neto del anexo
+      if ((r.ing || []).length !== 1) return { clave, error: "La receta no tiene gramos de 9-11 ni de 6-8 meses para tomar como base." };
+      const a = Base.D.alimentos[r.ing[0].codigo] || {};
+      return { clave, ref: null, ing: [redondo(nd * 100 / (a.pct || 100))] };
+    }
+    const gRef = Base.D.grupos.find((g) => g.codigo === ref);
+    const mref = gRef && this.de(gRef.etiqueta);
+    if (!mref) return { clave, error: `El grupo de referencia ${ref} no está en la minuta patrón.` };
+    let f;
+    const nr = mref.porciones[clave];
+    if (nr) f = nd / nr;
+    else {
+      // la referencia no tiene esa porción (p. ej. huevo al desayuno en 9-11): el ingrediente principal toma el neto del anexo
+      const x = this.principal(r), a = Base.D.alimentos[x.codigo] || {};
+      const neto = (x.g[ref] || 0) * (a.pct != null ? a.pct : 100) / 100;
+      if (!neto) return { clave, error: "El ingrediente principal no tiene gramos de referencia." };
+      f = nd / neto;
+    }
+    const fa = this.PLATOS.has(clave) && mref.porciones.aceite && dest.porciones.aceite ? dest.porciones.aceite / mref.porciones.aceite : f;
+    return { clave, ref, factor: f, ing: r.ing.map((x) => { const v = (x.g || {})[ref]; return v ? redondo(v * (this.GRASAS.has(x.codigo) ? fa : f)) : null; }) };
+  },
+
+  /** Copia de la receta con los gramos del grupo 'codigo' calculados (solo donde faltan, salvo reemplazar=true). */
+  aplicar(r, codigo, etiqueta, reemplazar = false) {
+    const res = this.gramos(r, etiqueta);
+    if (res.error) return { r, error: res.error, clave: res.clave };
+    const r2 = clonar(r);
+    if (!reemplazar && r2.ing.some((x) => x.g && x.g[codigo])) return { r, sinCambio: true, clave: res.clave };
+    r2.ing.forEach((x, i) => { x.g ||= {}; if (res.ing[i]) x.g[codigo] = res.ing[i]; else delete x.g[codigo]; });
+    return { r: r2, clave: res.clave };
+  },
+
+  /** Receta marcada a mano con esa porción (p. ej. la «Leche entera (desayuno)»). */
+  recetaDe(clave) { const e = Object.entries(Base.D.recetas).find(([, r]) => r.porcion === clave); return e ? e[0] : null; },
+
+  /**
+   * Cambios para crear el grupo de la etiqueta con gramos de la minuta patrón en todas las recetas
+   * y un ciclo de referencia copiado del de 'base' (9-11) con los lácteos del anexo.
+   * Devuelve {codigo, cambios, sinGramos: [[id, motivo]], conGramos}.
+   */
+  crearGrupo(etiqueta, { codigo, nombre, base = "9-11", ciclo = true } = {}) {
+    const D = Base.D, dest = this.de(etiqueta);
+    if (!dest) throw new Error("El grupo no está en la minuta patrón.");
+    codigo ||= codigoCorto(etiqueta, D.grupos.map((g) => g.codigo));
+    const cambios = [["grupos", codigo, { codigo, nombre: nombre || dest.grupo_anexo, etiqueta, dias: 28, activo: true }]];
+    const sinGramos = [];
+    let conGramos = 0;
+    const tiene = new Set();
+    for (const [id, r] of Object.entries(D.recetas)) {
+      const x = this.aplicar(r, codigo, etiqueta, true);
+      if (x.error) { sinGramos.push([id, x.error]); continue; }
+      if (x.r.ing.some((i) => i.g && i.g[codigo])) { cambios.push(["recetas", id, x.r]); conGramos++; tiene.add(id); }
+    }
+    if (ciclo && D.ciclos[base]) cambios.push(["ciclos", codigo, this.cicloAdaptado(D.ciclos[base], dest, tiene)]);
+    return { codigo, cambios, sinGramos, conGramos };
+  },
+
+  /** Ciclo de referencia para un grupo de 1 año en adelante: cambia la fórmula por leche, yogur, kumis o queso según el anexo. */
+  cicloAdaptado(c, dest, tiene) {
+    const P = dest.porciones;
+    const id = (clave) => { const r = P[clave] != null ? this.recetaDe(clave) : null; return r && tiene.has(r) ? r : null; };
+    const leche = { DESAYUNO: id("leche_desayuno"), AM: id("leche_refrigerio") }, yog = Object.entries(Base.D.recetas).filter(([k, r]) => r.porcion === "yogur_kumis" && tiene.has(k)).map(([k]) => k);
+    const queso = id("queso_refrigerio");
+    const items = [];
+    for (const it0 of c.items) {
+      const it = { ...it0 };
+      const r = it.receta && Base.D.recetas[it.receta];
+      if (r && this.clave(r) === "formula") {
+        const sem = Math.floor((it.dia - 1) / 7), dsem = (it.dia - 1) % 7;
+        let nuevo = null;
+        if (it.tiempo === "DESAYUNO") nuevo = leche.DESAYUNO;
+        else if (it.tiempo === "REFRIGERIO AM") nuevo = dsem % 2 === 1 && yog.length ? yog[sem % yog.length] : leche.AM;
+        else if (it.tiempo === "REFRIGERIO PM") nuevo = dsem === 3 && queso ? queso : leche.AM;
+        else nuevo = leche.AM;
+        if (nuevo) it.receta = nuevo;
+      }
+      items.push(it);
+    }
+    const dias = Math.max(...c.items.map((i) => i.dia));
+    for (const [clave, tiempo] of [["leche_cena", "CENA"], ["leche_nocturno", "REFRIGERIO NOCTURNO"]]) {
+      const r = id(clave);
+      if (r) for (let d = 1; d <= dias; d++) items.push({ dia: d, tiempo, orden: 95, componente: "LÁCTEO", receta: r, libre: "", nota: "" });
+    }
+    return { num_dias: c.num_dias, items, nota: "Copia del ciclo de 9-11 meses con gramos de la minuta patrón: revise texturas y preparaciones para la edad." };
+  },
+};
 
 // ------------------------------------------------------------------ api local (mismas rutas que el servidor anterior)
 async function api(url, opts = {}) {

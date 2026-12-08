@@ -305,7 +305,7 @@ function montarGrupo(cont, ini, alCambiar) {
       <select data-c="etiqueta"><optgroup label="Con gramos propios en la base">${conG.map(opt).join("")}</optgroup>
       <optgroup label="Otros grupos ICBF (gramos escalados de otro grupo)">${sinG.map(opt).join("")}</optgroup></select></label>
     <div data-c="escalado" class="escalado">
-      <p>Este grupo todavía no tiene gramos propios en la base. Las cantidades salen de los gramos de otro grupo multiplicados por un factor.</p>
+      <p>Este grupo no tiene gramos propios (no está en el anexo de minuta patrón ICBF que se cargó: con bienestarina, 3 tiempos, DIMF o CRN). Las cantidades salen de los gramos de otro grupo multiplicados por un factor.</p>
       <div class="fila-campos">Gramos de <select data-c="base">${S.cat.grupos.map((g) => `<option value="${esc(g.codigo)}">${esc(g.nombre)}</option>`).join("")}</select>
         × <input data-c="factor" type="number" step="0.01" min="0.1" max="10" style="width:6em">
         <button type="button" class="mini" data-c="sugerir">Usar sugerido</button></div>

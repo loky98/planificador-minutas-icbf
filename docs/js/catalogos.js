@@ -158,9 +158,13 @@ const Catalogos = (() => {
         <label class="campo">Nombre <input data-f="nombre" value="${esc(r.nombre)}" maxlength="200"></label>
         <label class="campo">Componente <select data-f="componente">${comps.map((c) => `<option ${c === r.componente ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
         <label class="campo">Tipo (agrupa la Guía de preparaciones) <input data-f="tipo" list="rc-tipos" value="${esc(r.tipo || "")}"></label>
+        <label class="campo" title="Porción del anexo de minuta patrón con la que se calculan los gramos de cada grupo">Porción (minuta patrón) <select data-f="porcion">
+          <option value="">Automática${(() => { const c = Minuta.clave({ ...r, porcion: "" }); return c ? ": " + esc(Minuta.CLAVES[c] || c) : ": no se reconoce"; })()}</option>
+          ${Object.entries(Minuta.CLAVES).map(([k, n]) => `<option value="${k}" ${r.porcion === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       </div>
       <label class="campo">Procedimiento <textarea data-f="proc" rows="3">${esc(r.proc || "")}</textarea></label>
-      <h3>Ingredientes y gramos <span class="sutil">(peso bruto en gramos por porción de cada grupo; vacío = el grupo no usa ese ingrediente)</span></h3>
+      <div class="cat-cab" style="margin:14px 0 6px"><h3 style="margin:0">Ingredientes y gramos <span class="sutil">(peso bruto en gramos por porción de cada grupo; vacío = el grupo no usa ese ingrediente)</span></h3>
+        <span class="espacio"></span><button class="mini" data-acc="completar" title="Calcula los gramos de los grupos vacíos a partir de los de 9-11 (o 6-8) meses y las porciones del anexo de minuta patrón">Completar gramos con la minuta patrón</button></div>
       <div class="tabla-scroll"><table class="tabla ing-ed"><thead><tr><th></th><th>Código</th><th>Alimento</th><th>% comest.</th>
         ${grupos.map((g) => `<th title="${esc(g.etiqueta)}">${esc(g.nombre)}</th>`).join("")}<th></th></tr></thead><tbody>
         ${r.ing.map((x, i) => { const a = al[x.codigo]; return `<tr>
@@ -197,6 +201,7 @@ const Catalogos = (() => {
   function entradaEditor(e) {
     const t = e.target;
     if (!Rec.ed) return;
+    if (t.dataset.f === "porcion") { if (t.value) Rec.ed.porcion = t.value; else delete Rec.ed.porcion; marcarSucio(true); return; }
     if (t.dataset.f) { Rec.ed[t.dataset.f] = t.value; marcarSucio(true); return; }
     if (t.dataset.g) {
       const x = Rec.ed.ing[+t.dataset.i];
@@ -238,6 +243,7 @@ const Catalogos = (() => {
     } else if (acc === "quitar") {
       r.ing.splice(i, 1); marcarSucio(true); pintarEditorReceta();
     } else if (acc === "agregar") agregarIngrediente();
+    else if (acc === "completar") completarGramos();
     else if (acc === "descartar") {
       if (Rec.nueva) { Rec.sel = null; Rec.ed = null; Rec.nueva = false; Rec.sucio = false; }
       else seleccionarReceta(Rec.sel, true);
@@ -256,6 +262,21 @@ const Catalogos = (() => {
       seleccionarReceta(Rec.sel, true);
       await refrescar();
     }
+  }
+
+  function completarGramos() {
+    const r = Rec.ed, hechos = [], fallas = [];
+    for (const g of D().grupos) {
+      if (!Minuta.de(g.etiqueta) || r.ing.some((x) => x.g && x.g[g.codigo])) continue;
+      const res = Minuta.gramos(r, g.etiqueta);
+      if (res.error) { fallas.push(`${g.nombre}: ${res.error}`); continue; }
+      r.ing.forEach((x, i) => { if (res.ing[i]) (x.g ||= {})[g.codigo] = res.ing[i]; });
+      hechos.push(g.nombre);
+    }
+    if (hechos.length) { marcarSucio(true); pintarEditorReceta(); }
+    const grupos = D().grupos.filter((g) => Minuta.de(g.etiqueta));
+    const texto = hechos.length ? `Gramos calculados para ${hechos.length} grupo(s). Revíselos y pulse «Guardar receta».` : grupos.every((g) => r.ing.some((x) => x.g && x.g[g.codigo])) ? "Todos los grupos de la minuta patrón ya tienen gramos." : "No se calcularon gramos.";
+    aviso(texto + (fallas.length ? " " + fallas.slice(0, 2).join(" · ") + (fallas.length > 2 ? ` (y ${fallas.length - 2} más)` : "") : ""), !hechos.length && fallas.length > 0);
   }
 
   function nuevaReceta() {
@@ -471,17 +492,18 @@ const Catalogos = (() => {
     const grupoDe = (et) => Dd.grupos.find((g) => g.etiqueta === et);
     const nut = Dd.nutrientes;
     el.innerHTML = `<div class="cat-cab"><h2>Grupos con gramos propios</h2><span class="espacio"></span><button class="primario" data-acc="nuevo-grupo">+ Nuevo grupo con gramos propios</button></div>
-      <p class="sutil">Cada grupo tiene su columna de gramos en las recetas y un ciclo de referencia. Los demás grupos ICBF se pueden planear igual escalando los gramos de uno de estos (factor).</p>
-      <table class="tabla compacta"><thead><tr><th>Código</th><th>Nombre</th><th>Metas que usa</th><th>Días</th><th>Recetas con gramos</th><th>Ciclo de referencia</th><th></th></tr></thead><tbody>
+      <p class="sutil">Cada grupo tiene su columna de gramos en las recetas y un ciclo de referencia. Los grupos de la minuta patrón ICBF (anexo A14.G36.PP, protección sin bienestarina) calculan sus gramos con las porciones del anexo. Los demás grupos ICBF se planean escalando los gramos de uno de estos (factor).</p>
+      <table class="tabla compacta"><thead><tr><th>Código</th><th>Nombre</th><th>Metas que usa</th><th>Días</th><th>Recetas con gramos</th><th>Ciclo de referencia</th><th>Minuta patrón</th><th></th></tr></thead><tbody>
       ${Dd.grupos.map((g) => { const c = Dd.ciclos[g.codigo]; return `<tr><td>${esc(g.codigo)}</td><td>${esc(g.nombre)} ${insignia("grupos", g.codigo)}</td><td>${esc(g.etiqueta)}${Dd.recomendaciones.some((r) => r.etiqueta === g.etiqueta) ? "" : ' <span class="pill e-mal">sin metas</span>'}</td>
         <td>${g.dias}</td><td>${nRec(g.codigo)}</td><td>${c ? `${c.num_dias} días · ${c.items.length} platos` : "—"} ${insignia("ciclos", g.codigo)}</td>
+        <td>${Minuta.de(g.etiqueta) ? `<button class="mini" data-acc="ver-minuta" data-k="${esc(g.etiqueta)}">Ver porciones</button>` : '<span class="sutil">no</span>'}</td>
         <td class="acciones-fila"><button class="mini" data-acc="editar-grupo" data-k="${esc(g.codigo)}">Editar</button><button class="mini peligro" data-acc="eliminar-grupo" data-k="${esc(g.codigo)}">Eliminar</button></td></tr>`; }).join("")}
       </tbody></table>
 
       <div class="cat-cab" style="margin-top:28px"><h2>Metas diarias por grupo de edad (Recomendaciones)</h2><span class="espacio"></span><button data-acc="nueva-meta">+ Nueva</button></div>
       <p class="sutil">Meta = minuta patrón ICBF (lo que se evalúa en el planificador). RIEN y UL se muestran como referencia y alerta.</p>
-      <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Grupo de edad</th><th>Gramos</th>${nut.map(([, n]) => `<th>${esc(corto(n))}</th>`).join("")}<th></th></tr></thead><tbody>
-      ${Dd.recomendaciones.map((r) => { const g = grupoDe(r.etiqueta); return `<tr><td>${esc(r.etiqueta)} ${insignia("recomendaciones", r.etiqueta)}</td><td>${g ? esc(g.codigo) : '<span class="sutil">escalados</span>'}</td>
+      <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Grupo de edad</th><th>Gramos</th><th>Minuta patrón</th>${nut.map(([, n]) => `<th>${esc(corto(n))}</th>`).join("")}<th></th></tr></thead><tbody>
+      ${Dd.recomendaciones.map((r) => { const g = grupoDe(r.etiqueta); return `<tr><td>${esc(r.etiqueta)} ${insignia("recomendaciones", r.etiqueta)}</td><td>${g ? esc(g.codigo) : '<span class="sutil">escalados</span>'}</td><td>${Minuta.de(r.etiqueta) ? `<button class="mini" data-acc="ver-minuta" data-k="${esc(r.etiqueta)}">Ver</button>` : ""}</td>
         ${nut.map(([k]) => `<td>${f1(r.min[k])}</td>`).join("")}
         <td class="acciones-fila"><button class="mini" data-acc="editar-meta" data-k="${esc(r.etiqueta)}">Editar</button><button class="mini peligro" data-acc="eliminar-meta" data-k="${esc(r.etiqueta)}">Eliminar</button></td></tr>`; }).join("")}
       </tbody></table></div>`;
@@ -490,8 +512,21 @@ const Catalogos = (() => {
       if (!b) return;
       const k = b.dataset.k;
       ({ "nuevo-grupo": () => nuevoGrupo(), "editar-grupo": () => editarGrupo(k), "eliminar-grupo": () => eliminarGrupo(k),
-        "nueva-meta": () => editarMeta(null), "editar-meta": () => editarMeta(k), "eliminar-meta": () => eliminarMeta(k) })[b.dataset.acc]?.();
+        "nueva-meta": () => editarMeta(null), "editar-meta": () => editarMeta(k), "eliminar-meta": () => eliminarMeta(k), "ver-minuta": () => verMinuta(k) })[b.dataset.acc]?.();
     };
+  }
+
+  function verMinuta(et) {
+    const m = Minuta.de(et);
+    const nut = D().nutrientes;
+    abrirDialogo(`<h2>Minuta patrón · ${esc(m.grupo_anexo)}</h2>
+      <p class="sutil">Anexo ICBF A14.G36.PP, protección sin bienestarina, ${m.tiempos || ""} tiempos. Pesos por porción. La columna «Porción» es la que usa el planificador para calcular los gramos de las recetas.</p>
+      <div class="tabla-scroll" style="max-height:60vh"><table class="tabla compacta"><thead><tr><th>Tiempo</th><th>Alimento</th><th>Frecuencia</th><th>P. bruto</th><th>P. neto</th><th>P. servido</th><th>Porción</th></tr></thead><tbody>
+      ${m.filas.map((x) => `<tr><td>${esc(x.tiempo)}</td><td>${esc(x.alimento)}</td><td>${esc(x.frecuencia)}</td><td>${esc(x.bruto)}</td><td>${f1(x.neto)}</td><td>${esc(x.servido)}</td><td class="sutil">${esc(Minuta.CLAVES[x.clave] || x.clave)}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${m.aporte ? `<p><b>Aporte de la minuta patrón:</b> ${nut.map(([k, n]) => `${esc(corto(n))} ${f1(m.aporte[k])}`).join(" · ")}</p>` : ""}
+      <div class="acciones"><span class="espacio"></span><button class="primario" data-acc="cerrar">Cerrar</button></div>`);
+    cont.onclick = (e) => { if (e.target.closest('[data-acc="cerrar"]')) dlg.close(); };
   }
 
   const opcionesEtiqueta = (sel, soloLibres = false) => D().recomendaciones
@@ -534,6 +569,7 @@ const Catalogos = (() => {
       <div class="fila-campos">Gramos iniciales = gramos de <select name="base">${Dd.grupos.map((g) => `<option value="${esc(g.codigo)}">${esc(g.nombre)}</option>`).join("")}</select>
         × <input name="factor" type="number" step="0.01" min="0.1" max="10" style="width:6em" required></div>
       <p class="sutil" id="ng-nota"></p>
+      <label class="opcion" id="ng-minuta-op"><input type="checkbox" name="minuta" checked> Calcular los gramos con las porciones de la minuta patrón ICBF (recomendado; el factor no se usa)</label>
       <label class="opcion"><input type="checkbox" name="ciclo" checked> Copiar también el ciclo de referencia del grupo base</label>
       <p class="sutil">Luego puede ajustar los gramos receta por receta en la pestaña Recetas (aparece una columna nueva).</p></form>
       <div class="acciones"><span class="espacio"></span><button data-acc="cerrar">Cancelar</button><button class="primario" data-acc="crear">Crear grupo</button></div>`);
@@ -552,6 +588,9 @@ const Catalogos = (() => {
       const b = Dd.grupos.find((g) => g.codigo === f.base.value);
       const k1 = kc(et), k0 = kc(b.etiqueta);
       if (cambioEt || f.dataset.auto !== "no") f.factor.value = k1 && k0 ? (Math.round((k1 / k0) * 100) / 100).toFixed(2) : "1.00";
+      const hayMinuta = !!Minuta.de(et);
+      $("#ng-minuta-op").classList.toggle("oculto", !hayMinuta);
+      f.minuta.checked = hayMinuta && f.minuta.checked;
       $("#ng-nota").textContent = k1 && k0 ? `Meta: ${f0(k1)} kcal frente a ${f0(k0)} kcal de ${b.nombre} → factor sugerido ${f2(k1 / k0)}.` : "";
     }
     f.addEventListener("change", (e) => { if (e.target.name === "factor") f.dataset.auto = "no"; if (e.target.name === "nombre") nomTocado = true; actualizar(e.target.name === "etiqueta"); });
@@ -564,6 +603,14 @@ const Catalogos = (() => {
       const cod = f.codigo.value.trim(), base = f.base.value, factor = +f.factor.value;
       if (Dd.grupos.some((g) => g.codigo === cod)) { aviso("Ese código ya existe.", true); return; }
       const bg = Dd.grupos.find((g) => g.codigo === base);
+      if (f.minuta.checked && Minuta.de(f.etiqueta.value)) {
+        const res = Minuta.crearGrupo(f.etiqueta.value, { codigo: cod, nombre: f.nombre.value.trim(), base, ciclo: f.ciclo.checked });
+        await Base.cambiarVarios(res.cambios);
+        dlg.close();
+        aviso(`Grupo ${cod} creado con la minuta patrón: gramos en ${res.conGramos} recetas.`);
+        await refrescar();
+        return;
+      }
       const cambios = [["grupos", cod, { codigo: cod, nombre: f.nombre.value.trim(), etiqueta: f.etiqueta.value, dias: bg.dias, activo: true }]];
       let n = 0;
       for (const [id, r] of Object.entries(Dd.recetas)) {

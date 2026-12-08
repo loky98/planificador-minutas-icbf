@@ -19,17 +19,20 @@ Una página web para **armar planes de alimentación en un calendario**, ver las
 - **Planes**: lista de planes, crear, abrir, duplicar, descargar, eliminar (va a la papelera).
 - **Recetas**: buscar por nombre, código o ingrediente; editar nombre, componente, tipo y procedimiento; agregar, quitar u ordenar ingredientes; **gramos (peso bruto) por grupo**; ver el aporte y el costo por porción. Crear, duplicar y eliminar recetas. Los filtros «Sin gramos para…» muestran las recetas que faltan para un grupo.
 - **Alimentos y precios**: composición por 100 g, % comestible, **unidad de compra y precio** (se editan en la misma tabla). Nuevo, editar, eliminar (solo si ninguna receta lo usa). *Descargar lista (CSV)* abre en Excel; *Importar precios (CSV)* acepta columnas `codigo;precio;unidad` (con o sin encabezado).
-- **Grupos y metas**: grupos con gramos propios (crear uno nuevo copia los gramos de otro × un factor y, si quiere, su ciclo de referencia) y las metas diarias de los 42 grupos de edad ICBF (minuta patrón, RIEN, UL).
+- **Grupos y metas**: grupos con gramos propios (crear uno nuevo los calcula con la minuta patrón ICBF o con gramos de otro × un factor, y copia si quiere el ciclo de referencia; «Ver porciones» muestra el anexo) y las metas diarias de los 42 grupos de edad ICBF (minuta patrón, RIEN, UL).
 - **Compartir y respaldos**: mis cambios (ver, deshacer uno por uno, descargar, importar, descartar), **publicar la base**, descargar/importar planes, papelera, respaldo completo y descarga del maestro en Excel.
 
 Los elementos cambiados se marcan **nuevo**, **editado** o **eliminado** hasta publicarlos.
 
 ## Grupos de edad
 La lista trae los **42 grupos de Recomendaciones** (6 meses a mayores de 60 años, gestantes, lactantes, DIMF, CRN, con y sin bienestarina).
-- **Grupos con gramos propios** (hoy 6–8 y 9–11 meses): usan su columna de gramos de cada receta.
-- **Los demás**: se parte de los gramos de un grupo que sí los tiene × un factor. El sugerido es la relación de calorías de la minuta patrón (1 a 3 años = 1.101 / 770 kcal de 9–11 meses = 1,43). Las metas son siempre las del grupo elegido.
-- Para ajustar gramos receta por receta de un grupo nuevo: en el plan, **Guardar en la base** (crea el grupo con su propia columna, gramos base × factor redondeados a 0,1 g, y deja el plan como su ciclo de referencia), o créelo en *Grupos y metas*. Después ajuste los gramos en *Recetas*.
-- El escalado es solo un punto de partida: desde 1 año cambian componentes y texturas.
+- **15 grupos con gramos propios**: 6–8 y 9–11 meses (gramos del maestro) y los 13 grupos «protección sin bienestarina» del **anexo de minuta patrón ICBF A14.G36.PP**: 1–3, 4–5, 6–8, 9–13, 14–17, 18–59 y mayores de 60 años, y gestantes y lactantes de 9–13, 14–17 y mayores de 18 años. Cada uno tiene su columna de gramos en todas las recetas y un ciclo de referencia de 28 días.
+- **Cómo se calcularon**: cada receta tiene una *porción* de la minuta patrón (verduras, cereal, carne roja, pollo o pescado, fruta, leche del desayuno, etc.), que se deduce del componente y del ingrediente principal o se elige en *Recetas*. Gramos del grupo = gramos de 9–11 meses × porción neta del grupo ÷ porción neta de 9–11 (o de 6–8, si la receta solo tiene esos). El aceite de los platos sigue la porción de aceite. Ejemplo: arroz 15 g en 9–11 → 25 g en 1–3 años → 60 g en gestantes mayores de 18.
+- **Lácteos desde 1 año**: recetas nuevas de leche entera (desayuno, refrigerio, cena y refrigerio nocturno), yogur, kumis y queso campesino, más queso y carne desmechada para el desayuno y ponqué, con las cantidades del anexo. La fórmula de continuación queda solo para menores de 1 año. La leche se registra en cc como si fueran gramos.
+- **Ciclos de referencia** de los grupos nuevos: copia del ciclo de 9–11 meses con leche en desayuno y refrigerios, yogur o kumis día de por medio en el refrigerio de la mañana, queso un día por semana en el de la tarde, leche en la cena (9 años en adelante) y refrigerio nocturno con leche (gestantes y lactantes). Cubren en promedio entre 87 y 94 % de las calorías de la minuta patrón: son un **punto de partida**, hay que revisar texturas, preparaciones y cantidades.
+- **Recetas nuevas**: en *Recetas*, con los gramos de 9–11 meses puestos, el botón **Completar gramos con la minuta patrón** llena los demás grupos vacíos. *Grupos y metas → Ver porciones* muestra el anexo de cada grupo.
+- **Los otros 27 grupos** (con bienestarina, 3 tiempos, DIMF, CRN): no están en el anexo; se planean escalando los gramos de un grupo con gramos propios × un factor (sugerido por calorías).
+- Para darle gramos propios a uno de ellos: en el plan, **Guardar en la base**, o créelo en *Grupos y metas* (si la etiqueta está en el anexo, se calcula con la minuta patrón). Después ajuste los gramos en *Recetas*.
 
 ## Armar un plan
 1. **+ Nuevo plan**: nombre, grupo de edad (a la derecha, sus metas), duración (máximo 42 días), tiempos de comida y punto de partida: *ciclo de referencia* de un grupo, *un plan guardado* o *en blanco*. Si el plan es más largo que el origen, el ciclo se repite.
@@ -60,6 +63,7 @@ Para pasar cambios a una compañera **sin publicarlos**: *Descargar mis cambios*
 
 ## Para quien mantiene el repositorio
 - `docs/` es el sitio: `index.html`, `estilos.css`, `js/` (app.js = planificador, catalogos.js = pestañas, almacen.js = datos en el navegador, exportador*.js = generador con Pyodide), `py/` (copia de los scripts), `plantillas/` (sin firma), `data/base.json`.
+- Minuta patrón: `.venv\Scripts\python scripts\minuta_patron.py "<anexo.xlsx>" --escribir` guarda las porciones del anexo en `base.json`, y `node scripts\aplicar_minuta_patron.js --escribir` crea los grupos que falten (gramos, recetas de lácteos y ciclos) con la misma lógica de la página.
 - Si cambia `scripts/maestro.py`, `scripts/generar_formatos.py` o las plantillas: `.venv\Scripts\python scripts\preparar_web.py` actualiza `docs/py` y `docs/plantillas` (quita la firma).
 - `scripts\preparar_web.py --desde-maestro` rehace `base.json` desde un Excel maestro (**reemplaza la base publicada**).
 - Los planes de la versión local anterior (`Planes\*.json`) se cargan con *Compartir y respaldos → Importar archivo…*.

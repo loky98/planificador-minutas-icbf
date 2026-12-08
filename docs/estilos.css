@@ -205,7 +205,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .cat-editor .vacio { border: none; }
 .cat-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .cat-cab h2 { margin: 0; }
-.tres-col { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+.tres-col { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; }
 .campo textarea { width: 100%; resize: vertical; }
 .tabla-scroll { overflow-x: auto; }
 .tabla.compacta th, .tabla.compacta td { padding: 5px 8px; font-size: 13px; }
