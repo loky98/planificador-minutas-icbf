@@ -225,3 +225,13 @@ input.invalido { border-color: var(--mal); background: var(--mal-fondo); }
 .pasos li { margin: 6px 0; }
 .pasos a { color: var(--marca); }
 @media (max-width: 900px) { .cat-dos { grid-template-columns: 1fr; } .cat-lista { position: static; } .tres-col, .form-grid { grid-template-columns: 1fr; } }
+
+/* cuadro consolidado de la minuta patrón */
+.cuadro-mp-caja { max-height: 75vh; overflow: auto; border: 1px solid var(--borde); border-radius: var(--radio); }
+.tabla.cuadro-mp { border: none; border-radius: 0; overflow: visible; }
+.tabla.cuadro-mp th, .tabla.cuadro-mp td { text-align: center; white-space: nowrap; border-right: 1px solid #edf0f4; }
+.tabla.cuadro-mp thead th { position: sticky; top: 0; z-index: 3; white-space: normal; min-width: 78px; vertical-align: bottom; }
+.tabla.cuadro-mp th.mp-por { position: sticky; left: 0; z-index: 2; background: #fff; text-align: left; font-weight: 600; }
+.tabla.cuadro-mp thead th.mp-por { z-index: 4; background: #f0f3f8; }
+.tabla.cuadro-mp tr.mp-tiempo th { background: #e8edf5; text-align: left; font-size: 12px; letter-spacing: .03em; position: static; }
+.tabla.cuadro-mp .mp-frec { font-size: 11px; line-height: 1.2; color: #64748b; white-space: normal; max-width: 96px; margin: 2px auto 0; }

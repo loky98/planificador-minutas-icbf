@@ -500,6 +500,8 @@ const Catalogos = (() => {
         <td class="acciones-fila"><button class="mini" data-acc="editar-grupo" data-k="${esc(g.codigo)}">Editar</button><button class="mini peligro" data-acc="eliminar-grupo" data-k="${esc(g.codigo)}">Eliminar</button></td></tr>`; }).join("")}
       </tbody></table>
 
+      ${pintarCuadroMinuta()}
+
       <div class="cat-cab" style="margin-top:28px"><h2>Metas diarias por grupo de edad (Recomendaciones)</h2><span class="espacio"></span><button data-acc="nueva-meta">+ Nueva</button></div>
       <p class="sutil">Meta = minuta patrón ICBF (lo que se evalúa en el planificador). RIEN y UL se muestran como referencia y alerta.</p>
       <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Grupo de edad</th><th>Gramos</th><th>Minuta patrón</th>${nut.map(([, n]) => `<th>${esc(corto(n))}</th>`).join("")}<th></th></tr></thead><tbody>
@@ -512,8 +514,95 @@ const Catalogos = (() => {
       if (!b) return;
       const k = b.dataset.k;
       ({ "nuevo-grupo": () => nuevoGrupo(), "editar-grupo": () => editarGrupo(k), "eliminar-grupo": () => eliminarGrupo(k),
-        "nueva-meta": () => editarMeta(null), "editar-meta": () => editarMeta(k), "eliminar-meta": () => eliminarMeta(k), "ver-minuta": () => verMinuta(k) })[b.dataset.acc]?.();
+        "nueva-meta": () => editarMeta(null), "editar-meta": () => editarMeta(k), "eliminar-meta": () => eliminarMeta(k), "ver-minuta": () => verMinuta(k),
+        "cuadro-csv": () => descargarCuadroMinuta(), "cuadro-imprimir": () => imprimirCuadroMinuta() })[b.dataset.acc]?.();
     };
+  }
+
+  // ---------------------------------------------------------------- cuadro consolidado de la minuta patrón
+  const TIEMPOS_MP = ["DESAYUNO", "REFRIGERIO AM", "ALMUERZO", "REFRIGERIO PM", "CENA", "REFRIGERIO NOCTURNO"];
+  const APORTE_MP = [["kcal", "Calorías (kcal)"], ["prot", "Proteína (g)"], ["grasa", "Grasa (g)"], ["cho", "Carbohidratos (g)"]];
+
+  /** Todos los grupos del anexo en columnas y cada porción (tiempo + clave) en filas. */
+  function cuadroMinuta() {
+    const mp = D().minuta_patron || {};
+    const cols = Object.entries(mp).map(([et, m]) => {
+      const celdas = {};
+      for (const f of m.filas || []) celdas[f.tiempo + "|" + f.clave] = f;
+      return { etiqueta: et, nombre: String(m.grupo_anexo || et).replace(/ y 11 meses/, ""), celdas, aporte: m.aporte || {} };
+    });
+    const filas = [];
+    for (const t of TIEMPOS_MP) {
+      const vistas = new Set();
+      for (const c of cols) for (const f of mp[c.etiqueta].filas || []) {
+        const k = t + "|" + f.clave;
+        if (f.tiempo !== t || vistas.has(k)) continue;
+        vistas.add(k);
+        filas.push({ k, tiempo: t, clave: f.clave, nombre: Minuta.CLAVES[f.clave] || f.alimento });
+      }
+    }
+    return { cols, filas };
+  }
+
+  const unidadMP = (f) => (/^\s*[\d.,]+\s*cc/i.test(f.bruto || "") ? "cc" : "g"); // fórmula: 18 g de polvo (110 cc servidos)
+  const frecMP = (f) => (!f.frecuencia || /todos los d/i.test(f.frecuencia) ? "" : f.frecuencia);
+  const frecCorta = (t) => t.replace(/d[ií]as?\s*\/\s*semana/gi, "d/sem").replace(/V[ií]sceras rojas/gi, "vísceras").replace(/\s*\+\s*/g, " + ");
+  const textoCelda =(f) => (f ? `${f1(f.neto)} ${unidadMP(f)}${frecMP(f) ? " · " + frecMP(f) : ""}` : "");
+
+  function tablaCuadroMinuta() {
+    const { cols, filas } = cuadroMinuta();
+    let tiempo = "";
+    const cuerpo = filas.map((r) => {
+      const sep = r.tiempo !== tiempo ? `<tr class="mp-tiempo"><th colspan="${cols.length + 1}">${esc(r.tiempo)}</th></tr>` : "";
+      tiempo = r.tiempo;
+      return sep + `<tr><th class="mp-por">${esc(r.nombre)}</th>${cols.map((c) => {
+        const f = c.celdas[r.k];
+        return f ? `<td title="${esc(f.alimento)} · bruto ${esc(f.bruto)} · servido ${esc(f.servido)}"><b>${f1(f.neto)}</b> <span class="sutil">${unidadMP(f)}</span>${frecMP(f) ? `<div class="mp-frec">${esc(frecCorta(frecMP(f)))}</div>` : ""}</td>` : `<td class="sutil">—</td>`;
+      }).join("")}</tr>`;
+    }).join("");
+    const aporte = `<tr class="mp-tiempo"><th colspan="${cols.length + 1}">APORTE DE LA MINUTA PATRÓN (día)</th></tr>` +
+      APORTE_MP.map(([k, n]) => `<tr><th class="mp-por">${esc(n)}</th>${cols.map((c) => `<td>${f1(c.aporte[k])}</td>`).join("")}</tr>`).join("");
+    return `<table class="tabla compacta cuadro-mp"><thead><tr><th class="mp-por">Porción (peso neto)</th>${cols.map((c) => `<th>${esc(c.nombre)}</th>`).join("")}</tr></thead><tbody>${cuerpo}${aporte}</tbody></table>`;
+  }
+
+  function pintarCuadroMinuta() {
+    if (!Object.keys(D().minuta_patron || {}).length) return "";
+    return `<div class="cat-cab" style="margin-top:28px"><h2>Cuadro de la minuta patrón (todos los grupos)</h2><span class="espacio"></span>
+        <button data-acc="cuadro-csv">Descargar para Excel</button><button data-acc="cuadro-imprimir">Imprimir o PDF</button></div>
+      <p class="sutil">Anexo ICBF A14.G36.PP, protección sin bienestarina. Peso neto por porción de cada grupo de edad; la frecuencia aparece solo cuando no es todos los días. Pase el cursor por una celda para ver el alimento, el peso bruto y el servido.</p>
+      <div class="tabla-scroll cuadro-mp-caja">${tablaCuadroMinuta()}</div>`;
+  }
+
+  function descargarCuadroMinuta() {
+    const { cols, filas } = cuadroMinuta();
+    const q = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const n2 = (v) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
+    const lineas = [["Tiempo", "Porción", ...cols.map((c) => c.nombre)].map(q).join(";")];
+    for (const r of filas) lineas.push([q(r.tiempo), q(r.nombre), ...cols.map((c) => q(textoCelda(c.celdas[r.k])))].join(";"));
+    lineas.push("");
+    for (const [k, n] of APORTE_MP) lineas.push([q("APORTE"), q(n), ...cols.map((c) => n2(c.aporte[k]))].join(";"));
+    descargarArchivo("﻿" + lineas.join("\r\n"), `minuta-patron-todos-los-grupos.csv`, "text/csv");
+  }
+
+  function imprimirCuadroMinuta() {
+    const w = window.open("", "_blank");
+    if (!w) { aviso("El navegador bloqueó la ventana de impresión. Permita ventanas emergentes para esta página.", true); return; }
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Minuta patrón ICBF · todos los grupos</title><style>
+      @page { size: landscape; margin: 8mm; }
+      body { font: 9px/1.25 system-ui, Segoe UI, Arial, sans-serif; color: #111; margin: 0; }
+      h1 { font-size: 13px; margin: 0 0 2px; } p { margin: 0 0 6px; color: #555; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid #bbb; padding: 2px 3px; text-align: center; vertical-align: top; }
+      thead th { background: #e8edf5; }
+      th.mp-por { text-align: left; white-space: nowrap; }
+      tr.mp-tiempo th { background: #f3f4f6; text-align: left; }
+      .sutil { color: #666; } .mp-frec { font-size: 8px; color: #555; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    </style></head><body><h1>Minuta patrón ICBF (anexo A14.G36.PP, protección sin bienestarina)</h1>
+      <p>Peso neto por porción. La frecuencia aparece solo cuando no es todos los días.</p>${tablaCuadroMinuta()}</body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
   }
 
   function verMinuta(et) {
