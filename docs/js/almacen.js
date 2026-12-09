@@ -43,7 +43,9 @@ const DB = (() => {
 })();
 
 const clonar = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
-const iguales = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// sin importar el orden de las claves de los objetos (los arreglos sí conservan su orden)
+const canonico = (v) => (Array.isArray(v) ? v.map(canonico) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonico(v[k])])) : v);
+const iguales = (a, b) => JSON.stringify(canonico(a)) === JSON.stringify(canonico(b));
 const COLECCIONES = ["alimentos", "recetas", "grupos", "recomendaciones", "ciclos"];
 const cambiosVacios = () => Object.fromEntries(COLECCIONES.map((c) => [c, {}]));
 
@@ -107,7 +109,7 @@ const Base = {
     this.D = {
       nutrientes: b.nutrientes, ul_nut: b.ul_nut, tiempos: b.tiempos, componentes: b.componentes, libres: b.libres,
       alimentos: mezclarObj(b.alimentos, c.alimentos),
-      recetas: mezclarObj(b.recetas, c.recetas),
+      recetas: heredarFamilia(mezclarObj(b.recetas, c.recetas), b.recetas),
       grupos: mezclarLista(b.grupos, c.grupos, "codigo"),
       recomendaciones: mezclarLista(b.recomendaciones, c.recomendaciones, "etiqueta"),
       ciclos: mezclarObj(b.ciclos, c.ciclos),
@@ -251,6 +253,60 @@ const Base = {
       for (const it of c.items) ciclo.push({ grupo: g, dia: it.dia, tiempo: it.tiempo, orden: it.orden || 0, componente: it.componente, id: it.receta || "", libre: it.receta ? "" : it.libre || "", nota: it.nota || "" });
     }
     return { grupos: D.grupos, alimentos: D.alimentos, recetas, ingredientes, ciclo, recs };
+  },
+};
+
+// ------------------------------------------------------------------ familias de recetas (variaciones)
+/*
+ * Una receta puede ser variación de otra: mismas preparaciones con otro corte, otro tiempo de comida (otro gramaje)
+ * u otra edad. Cada variación sigue siendo una receta con su código (lo que usan los planes y los formatos);
+ * receta.familia = nombre de la receta que las agrupa y receta.variacion = qué la distingue («En filete», «Desayuno»…).
+ */
+/** Un cambio mío hecho antes de que la receta tuviera familia no se la quita (la base publicada se la dio después). */
+function heredarFamilia(recetas, publicadas) {
+  for (const [id, r] of Object.entries(recetas)) {
+    const p = publicadas[id];
+    if (!p || r === p || !p.familia || "familia" in r) continue;
+    recetas[id] = { ...r, familia: p.familia, variacion: p.variacion || "" };
+  }
+  return recetas;
+}
+
+const Familias = {
+  /** [{nombre, ids:[...]}] con una entrada por familia y otra por cada receta suelta, en orden alfabético. */
+  lista(recetas) {
+    const m = new Map();
+    for (const [id, r] of Object.entries(recetas)) {
+      const f = String(r.familia || "").trim();
+      const k = f ? "f:" + norm(f) : "r:" + id;
+      if (!m.has(k)) m.set(k, { clave: k, nombre: f || r.nombre, familia: f, ids: [] });
+      m.get(k).ids.push(id);
+    }
+    const porCodigo = (a, b) => a.localeCompare(b, "es", { numeric: true });
+    for (const e of m.values()) e.ids.sort((a, b) => Familias.ordenEdad(recetas[a]) - Familias.ordenEdad(recetas[b]) || porCodigo(a, b));
+    return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }));
+  },
+  /** Las variaciones de los más pequeños primero. */
+  ordenEdad(r) {
+    const g = new Set((r.ing || []).flatMap((x) => Object.keys(x.g || {})));
+    return g.has("6-8") ? 0 : g.has("9-11") ? 1 : g.size ? 2 : 3;
+  },
+  hermanas(recetas, id) {
+    const f = norm(String((recetas[id] || {}).familia || "").trim());
+    if (!f) return [id];
+    return (Familias.lista(recetas).find((e) => e.clave === "f:" + f) || { ids: [id] }).ids;
+  },
+  /** Texto corto de los grupos que tienen gramos: «6-8 meses», «1 año en adelante», «4-5 años, 6-8 años»… */
+  edades(r, grupos) {
+    const con = grupos.filter((g) => (r.ing || []).some((x) => x.g && x.g[g.codigo]));
+    if (!con.length) return "sin gramos";
+    const mayores = grupos.filter((g) => !["6-8", "9-11"].includes(g.codigo));
+    const conMay = con.filter((g) => mayores.includes(g));
+    const partes = con.filter((g) => !mayores.includes(g)).map((g) => g.nombre);
+    if (conMay.length && conMay.length === mayores.length) partes.push("1 año en adelante");
+    else if (conMay.length > 3) partes.push(`${conMay.length} grupos desde 1 año`);
+    else partes.push(...conMay.map((g) => g.nombre));
+    return partes.join(" · ");
   },
 };
 

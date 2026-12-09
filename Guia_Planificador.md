@@ -17,10 +17,17 @@ Una página web para **armar planes de alimentación en un calendario**, ver las
 
 ## Pestañas
 - **Planes**: lista de planes, crear, abrir, duplicar, descargar, eliminar (va a la papelera).
-- **Recetas**: buscar por nombre, código o ingrediente; editar nombre, componente, tipo y procedimiento; agregar, quitar u ordenar ingredientes; **gramos (peso bruto) por grupo**; ver el aporte y el costo por porción. Crear, duplicar y eliminar recetas. Los filtros «Sin gramos para…» muestran las recetas que faltan para un grupo.
+- **Recetas**: la lista muestra solo el nombre de cada receta; las que tienen **variaciones** aparecen una sola vez con el número de variaciones. Buscar por nombre, código o ingrediente; editar nombre, componente, tipo y procedimiento; agregar, quitar u ordenar ingredientes; **gramos (peso bruto) por grupo**; ver el aporte y el costo por porción. Crear, duplicar y eliminar recetas. Los filtros «Sin gramos para…» muestran las recetas que faltan para un grupo.
 - **Alimentos y precios**: composición por 100 g, % comestible, **unidad de compra y precio** (se editan en la misma tabla). Nuevo, editar, eliminar (solo si ninguna receta lo usa). *Descargar lista (CSV)* abre en Excel; *Importar precios (CSV)* acepta columnas `codigo;precio;unidad` (con o sin encabezado).
 - **Grupos y metas**: grupos con gramos propios (crear uno nuevo los calcula con la minuta patrón ICBF o con gramos de otro × un factor, y copia si quiere el ciclo de referencia; «Ver porciones» muestra el anexo) y las metas diarias de los 42 grupos de edad ICBF (minuta patrón, RIEN, UL).
 - **Compartir y respaldos**: mis cambios (ver, deshacer uno por uno, descargar, importar, descartar), **publicar la base**, descargar/importar planes, papelera, respaldo completo y descarga del maestro en Excel.
+
+### Variaciones de una receta
+Una variación es la misma receta con otro corte (picado, en trocitos, entero, en filete), otro tiempo de comida (desayuno o merienda, con otro gramaje) u otra edad. Cada variación es una receta con su propio código, que es lo que usan los planes y los formatos; en *Recetas* se ven juntas como botones arriba del editor.
+- **+ Nueva variación** copia la preparación y los ingredientes de la variación abierta. Se eligen los grupos que la usarán (botones 6-8 meses, 9-11 meses, Desde 1 año…) y, si se marca, esos grupos dejan de usar la variación actual y sus ciclos de referencia pasan a la nueva. Desmárquelo cuando la nueva sea para los mismos grupos con otro gramaje (desayuno y merienda).
+- Los campos **Receta** (nombre que agrupa) y **Variación** (qué la distingue) se pueden cambiar a mano; **Nombre completo** es el que sale en la minuta y la guía de preparaciones.
+- Ejemplos en la base: *Huevo duro* (R098 picado 6-8 meses, R097 en trocitos 9-11 meses, R210 entero desde 1 año), *Carne de cerdo con pimentón* (R027, R028, R211 en filete desde 1 año), *Leche entera* (R192–R195, una por tiempo de comida) y *Queso campesino* (R199 desayuno, R198 refrigerio).
+- En el anexo de minuta patrón el pan, las galletas y el ponqué tienen el mismo peso en desayuno y en refrigerio; si el equipo usa otro gramaje en la merienda, se crea una variación y se ajustan sus gramos.
 
 Los elementos cambiados se marcan **nuevo**, **editado** o **eliminado** hasta publicarlos.
 

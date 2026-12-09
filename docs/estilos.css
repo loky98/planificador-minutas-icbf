@@ -235,3 +235,18 @@ input.invalido { border-color: var(--mal); background: var(--mal-fondo); }
 .tabla.cuadro-mp thead th.mp-por { z-index: 4; background: #f0f3f8; }
 .tabla.cuadro-mp tr.mp-tiempo th { background: #e8edf5; text-align: left; font-size: 12px; letter-spacing: .03em; position: static; }
 .tabla.cuadro-mp .mp-frec { font-size: 11px; line-height: 1.2; color: #64748b; white-space: normal; max-width: 96px; margin: 2px auto 0; }
+
+/* recetas con variaciones */
+.cat-item { display: flex; align-items: center; gap: 8px; }
+.cat-item > span:first-child { flex: 1; }
+.n-var { font-size: 11px; font-weight: 600; color: var(--marca); background: var(--marca-claro); border-radius: 10px; padding: 1px 7px; }
+.punto-cambio { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+.variaciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 12px; }
+.var-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 10px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; cursor: pointer; text-align: left; font: inherit; max-width: 260px; }
+.var-chip b { font-size: 13px; }
+.var-chip span { font-size: 11px; color: var(--sutil); }
+.var-chip:hover { border-color: var(--marca); }
+.var-chip.sel { border-color: var(--marca); background: var(--marca-claro); box-shadow: inset 0 -2px 0 var(--marca); }
+.var-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
+.campos-rec { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
+.var-grupos .opcion { display: flex; align-items: center; gap: 6px; margin: 2px 0; }

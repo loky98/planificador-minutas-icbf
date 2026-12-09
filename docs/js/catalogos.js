@@ -103,7 +103,7 @@ const Catalogos = (() => {
         </div>
         <div class="cat-editor" id="rc-editor"></div>
       </div>
-      <datalist id="rc-alimentos"></datalist><datalist id="rc-tipos"></datalist>`;
+      <datalist id="rc-alimentos"></datalist><datalist id="rc-tipos"></datalist><datalist id="rc-familias"></datalist>`;
       $("#rc-q").addEventListener("input", (e) => { Rec.q = e.target.value; pintarListaRecetas(); });
       $("#rc-comp").addEventListener("change", (e) => { Rec.comp = e.target.value; pintarListaRecetas(); });
       $("#rc-filtro").addEventListener("change", (e) => { Rec.filtro = e.target.value; pintarListaRecetas(); });
@@ -118,6 +118,7 @@ const Catalogos = (() => {
     $("#rc-filtro").innerHTML = [["", "Todas las recetas"], ["cambios", "Con cambios míos"], ...D().grupos.map((g) => ["sin:" + g.codigo, "Sin gramos para " + g.nombre])]
       .map(([v, t]) => `<option value="${esc(v)}" ${v === Rec.filtro ? "selected" : ""}>${esc(t)}</option>`).join("");
     $("#rc-alimentos").innerHTML = Object.entries(D().alimentos).map(([c, a]) => `<option value="${esc(c)} — ${esc(a.nombre)}"></option>`).join("");
+    $("#rc-familias").innerHTML = [...new Set(Object.values(D().recetas).map((r) => String(r.familia || "").trim()).filter(Boolean))].sort().map((t) => `<option value="${esc(t)}"></option>`).join("");
     $("#rc-tipos").innerHTML = [...new Set(Object.values(D().recetas).map((r) => r.tipo).filter(Boolean))].map((t) => `<option value="${esc(t)}"></option>`).join("");
     if (Rec.sel && !Rec.nueva && !D().recetas[Rec.sel]) { Rec.sel = null; Rec.ed = null; Rec.sucio = false; }
     if (Rec.sel && !Rec.sucio && !Rec.nueva) Rec.ed = clonar(D().recetas[Rec.sel]);
@@ -134,13 +135,21 @@ const Catalogos = (() => {
       if (Rec.filtro === "cambios" && !Base.estadoCambio("recetas", id)) return false;
       if (Rec.filtro.startsWith("sin:")) { const g = Rec.filtro.slice(4); if ((r.ing || []).some((x) => x.g && x.g[g])) return false; }
       if (!q) return true;
-      return norm(id + " " + r.nombre + " " + r.tipo + " " + (r.ing || []).map((x) => x.codigo + " " + ((al[x.codigo] || {}).nombre || "")).join(" ")).includes(q);
+      return norm(id + " " + r.nombre + " " + (r.familia || "") + " " + (r.variacion || "") + " " + r.tipo + " " + (r.ing || []).map((x) => x.codigo + " " + ((al[x.codigo] || {}).nombre || "")).join(" ")).includes(q);
     }).sort((a, b) => a[0].localeCompare(b[0], "es", { numeric: true }));
-    $("#rc-cuenta").textContent = `${lista.length} de ${Object.keys(D().recetas).length} recetas`;
-    $("#rc-items").innerHTML = lista.map(([id, r]) => {
-      const kc = grupos.map((g) => { const a = Base.aporteReceta(r, g.codigo); return a ? `${esc(g.codigo)}: ${f0(a[0])} kcal` : ""; }).filter(Boolean).join(" · ");
-      return `<div class="cat-item ${id === Rec.sel ? "sel" : ""}" data-id="${esc(id)}"><div><b>${esc(id)}</b> ${esc(r.nombre)} ${insignia("recetas", id)}</div>
-        <div class="sutil">${esc(r.componente)}${kc ? " · " + kc : " · sin gramos"}</div></div>`;
+    // una línea por receta (con sus variaciones agrupadas): solo el nombre
+    const todas = D().recetas;
+    const visibles = new Set(lista.map(([id]) => id));
+    const entradas = Familias.lista(todas).filter((e) => e.ids.some((id) => visibles.has(id)));
+    const famSel = Rec.ed && String(Rec.ed.familia || "").trim() ? "f:" + norm(Rec.ed.familia.trim()) : null;
+    const total = Familias.lista(todas).length;
+    $("#rc-cuenta").textContent = `${entradas.length === total ? total : entradas.length + " de " + total} recetas · ${lista.length} con sus variaciones`;
+    $("#rc-items").innerHTML = entradas.map((e) => {
+      const sel = e.ids.includes(Rec.sel) || e.clave === famSel;
+      const cambio = e.ids.map((id) => Base.estadoCambio("recetas", id)).find(Boolean);
+      const destino = e.ids.includes(Rec.sel) ? Rec.sel : e.ids.find((id) => visibles.has(id));
+      return `<div class="cat-item ${sel ? "sel" : ""}" data-id="${esc(destino)}" title="${esc(e.ids.join(", "))}"><span>${esc(e.nombre)}</span>
+        ${e.ids.length > 1 ? `<span class="n-var" title="Variaciones">${e.ids.length}</span>` : ""}${cambio ? `<span class="punto-cambio" title="Tiene cambios míos sin publicar"></span>` : ""}</div>`;
     }).join("") || `<p class="sutil">Ninguna receta coincide.</p>`;
   }
 
@@ -151,11 +160,23 @@ const Catalogos = (() => {
     const estado = Rec.nueva ? `<span class="insignia i-nuevo">nueva, sin guardar</span>` : insignia("recetas", id);
     const comps = componentes();
     if (r.componente && !comps.includes(r.componente)) comps.push(r.componente);
-    el.innerHTML = `<div class="cat-cab"><h2>${esc(id)} · ${esc(r.nombre || "Receta nueva")}</h2>${estado}<span class="espacio"></span>
+    const fam = String(r.familia || "").trim();
+    const ids = fam ? Familias.lista(D().recetas).find((e) => e.clave === "f:" + norm(fam))?.ids.slice() || [] : [];
+    if (!ids.includes(id)) ids.push(id);
+    const chips = ids.map((k) => {
+      const v = k === id ? r : D().recetas[k];
+      return `<button class="var-chip ${k === id ? "sel" : ""}" data-acc="ir-var" data-id="${esc(k)}" title="${esc(v.nombre)}">
+        <b>${esc(v.variacion || (ids.length > 1 ? v.nombre : "Única"))}</b><span>${esc(k)} · ${esc(Familias.edades(v, grupos))}</span>${insignia("recetas", k)}${k === id && Rec.nueva ? '<span class="insignia i-nuevo">sin guardar</span>' : ""}</button>`;
+    }).join("");
+    el.innerHTML = `<div class="cat-cab"><h2>${esc(fam || r.nombre || "Receta nueva")}</h2>${estado}<span class="espacio"></span>
         ${!Rec.nueva && Base.estadoCambio("recetas", id) === "editado" ? `<button class="mini" data-acc="publicada" title="Volver a como está en la base publicada">Deshacer mis cambios</button>` : ""}
-        ${!Rec.nueva ? `<button class="mini" data-acc="duplicar">Duplicar</button><button class="mini peligro" data-acc="eliminar">Eliminar</button>` : ""}</div>
-      <div class="tres-col">
-        <label class="campo">Nombre <input data-f="nombre" value="${esc(r.nombre)}" maxlength="200"></label>
+        ${!Rec.nueva ? `<button class="mini" data-acc="duplicar" title="Copia independiente, fuera de esta receta">Duplicar</button><button class="mini peligro" data-acc="eliminar">Eliminar esta variación</button>` : ""}</div>
+      <div class="variaciones"><span class="sutil">Variaciones:</span> ${chips}
+        ${!Rec.nueva ? `<button class="mini" data-acc="nueva-var" title="Otra forma de la misma receta: otro corte, otro tiempo de comida (otro gramaje) u otra edad">+ Nueva variación</button>` : ""}</div>
+      <div class="campos-rec">
+        <label class="campo" title="Las variaciones con el mismo nombre de receta aparecen juntas en la lista">Receta (agrupa las variaciones) <input data-f="familia" list="rc-familias" value="${esc(r.familia || "")}" placeholder="Vacío = receta sin variaciones" maxlength="120"></label>
+        <label class="campo" title="Qué la distingue de las otras variaciones: corte, tiempo de comida o edad">Variación <input data-f="variacion" value="${esc(r.variacion || "")}" placeholder="p. ej. En filete (desde 1 año)" maxlength="80"></label>
+        <label class="campo" title="Es el nombre que sale en la minuta, la guía de preparaciones y la lista de compras">Nombre completo (sale en los formatos) <input data-f="nombre" value="${esc(r.nombre)}" maxlength="200"></label>
         <label class="campo">Componente <select data-f="componente">${comps.map((c) => `<option ${c === r.componente ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
         <label class="campo">Tipo (agrupa la Guía de preparaciones) <input data-f="tipo" list="rc-tipos" value="${esc(r.tipo || "")}"></label>
         <label class="campo" title="Porción del anexo de minuta patrón con la que se calculan los gramos de cada grupo">Porción (minuta patrón) <select data-f="porcion">
@@ -244,6 +265,8 @@ const Catalogos = (() => {
       r.ing.splice(i, 1); marcarSucio(true); pintarEditorReceta();
     } else if (acc === "agregar") agregarIngrediente();
     else if (acc === "completar") completarGramos();
+    else if (acc === "ir-var") { if (b.dataset.id !== Rec.sel) cambiarReceta(b.dataset.id); }
+    else if (acc === "nueva-var") nuevaVariacion();
     else if (acc === "descartar") {
       if (Rec.nueva) { Rec.sel = null; Rec.ed = null; Rec.nueva = false; Rec.sucio = false; }
       else seleccionarReceta(Rec.sel, true);
@@ -279,6 +302,76 @@ const Catalogos = (() => {
     aviso(texto + (fallas.length ? " " + fallas.slice(0, 2).join(" · ") + (fallas.length > 2 ? ` (y ${fallas.length - 2} más)` : "") : ""), !hechos.length && fallas.length > 0);
   }
 
+  /**
+   * Nueva variación de la receta abierta: copia preparación e ingredientes, con los gramos solo de los grupos elegidos.
+   * Si se pide, esos grupos dejan de usar la variación actual (y su ciclo de referencia pasa a la nueva).
+   */
+  function nuevaVariacion() {
+    if (Rec.sucio) { aviso("Guarde o descarte primero los cambios de la receta abierta.", true); return; }
+    const id = Rec.sel, r = D().recetas[id], grupos = D().grupos;
+    const fam = String(r.familia || "").trim();
+    const tiene = (g) => r.ing.some((x) => x.g && x.g[g]);
+    const bebes = ["6-8", "9-11"];
+    abrirDialogo(`<h2>Nueva variación de «${esc(fam || r.nombre)}»</h2>
+      <p class="sutil">Se crea una receta nueva (con su propio código) con la misma preparación e ingredientes de <b>${esc(id)}</b>. Después puede cambiarle el procedimiento, el corte o los gramos.</p>
+      <form id="f-var" class="form-grid">
+        ${fam ? "" : `<label class="campo">Nombre de la receta que agrupa las variaciones <input name="familia" value="${esc(r.nombre)}" required maxlength="120"></label>
+        <label class="campo">Qué distingue a la actual (${esc(id)}) <input name="var_actual" placeholder="p. ej. En trocitos (9-11 meses)" maxlength="80"></label>`}
+        <label class="campo">Qué distingue a la nueva <input name="variacion" required placeholder="p. ej. En filete (desde 1 año) · Merienda" maxlength="80"></label>
+        <label class="campo">Nombre completo de la nueva (sale en los formatos) <input name="nombre" required value="${esc(r.nombre)}" maxlength="200"></label>
+      </form>
+      <h3 style="margin:14px 0 4px">¿Para qué grupos es la nueva variación?</h3>
+      <p class="sutil" style="margin:0 0 6px">Se copian los gramos de ${esc(id)} solo para los grupos marcados. Los grupos sin gramos en ${esc(id)} se pueden completar después con «Completar gramos con la minuta patrón».</p>
+      <div class="fila-campos" style="margin-bottom:6px"><button class="mini" data-pre="bebes:6-8">6-8 meses</button><button class="mini" data-pre="bebes:9-11">9-11 meses</button><button class="mini" data-pre="mayores">Desde 1 año</button><button class="mini" data-pre="todos">Todos</button><button class="mini" data-pre="ninguno">Ninguno</button></div>
+      <div class="var-grupos">${grupos.map((g) => `<label class="opcion"><input type="checkbox" name="g" value="${esc(g.codigo)}" ${tiene(g.codigo) && !bebes.includes(g.codigo) ? "checked" : ""}> ${esc(g.nombre)}${tiene(g.codigo) ? "" : ' <span class="sutil">(sin gramos)</span>'}</label>`).join("")}</div>
+      <label class="opcion" style="margin-top:10px"><input type="checkbox" id="var-mover" checked> Quitar esos grupos de ${esc(id)} (la actual queda solo para los demás grupos) y usar la nueva en sus ciclos de referencia</label>
+      <p class="sutil" style="margin:2px 0 0 24px">Desmárquelo si la nueva es para los mismos grupos con otro gramaje o tiempo de comida (p. ej. desayuno y merienda).</p>
+      <div class="acciones"><span class="espacio"></span><button data-acc="cerrar">Cancelar</button><button class="primario" data-acc="crear">Crear variación</button></div>`);
+    cont.onclick = async (e) => {
+      const pre = e.target.closest("[data-pre]");
+      if (pre) {
+        const p = pre.dataset.pre;
+        $$('#cat-cont input[name="g"]').forEach((c) => {
+          c.checked = p === "todos" ? true : p === "ninguno" ? false : p === "mayores" ? !bebes.includes(c.value) : c.value === p.split(":")[1];
+        });
+        return;
+      }
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      if (b.dataset.acc === "cerrar") return dlg.close();
+      const f = $("#f-var");
+      if (!f.reportValidity()) return;
+      const fd = new FormData(f);
+      const elegidos = $$('#cat-cont input[name="g"]:checked').map((c) => c.value);
+      if (!elegidos.length && !(await confirmar("Sin grupos", "La nueva variación no tendrá gramos para ningún grupo. ¿Crearla de todas formas?", "Crear"))) return;
+      const mover = $("#var-mover").checked;
+      const familia = fam || String(fd.get("familia")).trim();
+      const nuevoId = nuevoIdReceta();
+      const nueva = clonar(r);
+      nueva.familia = familia;
+      nueva.variacion = String(fd.get("variacion")).trim();
+      nueva.nombre = String(fd.get("nombre")).trim();
+      nueva.ing.forEach((x) => { x.g = Object.fromEntries(Object.entries(x.g || {}).filter(([g]) => elegidos.includes(g))); });
+      const actual = clonar(r);
+      actual.familia = familia;
+      if (!fam && String(fd.get("var_actual") || "").trim()) actual.variacion = String(fd.get("var_actual")).trim();
+      if (mover) actual.ing.forEach((x) => { for (const g of elegidos) if (x.g) delete x.g[g]; });
+      const cambios = [["recetas", id, actual], ["recetas", nuevoId, nueva]];
+      let nCiclos = 0;
+      if (mover) for (const g of elegidos) {
+        const c = D().ciclos[g];
+        if (!c || !c.items.some((it) => it.receta === id)) continue;
+        cambios.push(["ciclos", g, { ...c, items: c.items.map((it) => (it.receta === id ? { ...it, receta: nuevoId } : it)) }]);
+        nCiclos++;
+      }
+      await Base.cambiarVarios(cambios);
+      dlg.close();
+      seleccionarReceta(nuevoId, true);
+      aviso(`Variación ${nuevoId} creada${mover && elegidos.length ? ` y quitada de ${id} para ${elegidos.length} grupo(s)` : ""}${nCiclos ? `; ${nCiclos} ciclo(s) de referencia ahora la usan` : ""}.`);
+      await refrescar();
+    };
+  }
+
   function nuevaReceta() {
     if (Rec.sucio) { aviso("Guarde o descarte primero los cambios de la receta abierta.", true); return; }
     Rec.sel = nuevoIdReceta();
@@ -294,6 +387,12 @@ const Catalogos = (() => {
     if (!r.nombre) { aviso("La receta necesita un nombre.", true); return; }
     if ($$("#rc-editor input.invalido").length) { aviso("Hay gramos inválidos (marcados en rojo).", true); return; }
     r.ing = r.ing.map((x, k) => ({ codigo: x.codigo, orden: k + 1, g: Object.fromEntries(Object.entries(x.g || {}).filter(([, v]) => v > 0)) }));
+    r.familia = String(r.familia || "").trim(); r.variacion = String(r.variacion || "").trim();
+    if (!r.familia) {
+      // sin familia: si la base publicada sí le daba una, queda "" (para que no la herede de nuevo); si no, sin el campo
+      if ((Base.valorPublicado("recetas", Rec.sel) || {}).familia) r.variacion = "";
+      else { delete r.familia; if (!r.variacion) delete r.variacion; }
+    } else if (!r.variacion) delete r.variacion;
     if (Rec.nueva && D().recetas[Rec.sel]) Rec.sel = nuevoIdReceta();
     try {
       await Base.cambiar("recetas", Rec.sel, r);
